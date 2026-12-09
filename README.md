@@ -1,42 +1,35 @@
-# Fitgear CMS (WordPress Headless Backend)
+# FitgearShop Backend CMS (`fitgear-cms`)
 
-Repository quản lý mã nguồn mở rộng (`wp-content`) cho hệ thống WordPress Headless của **FitgearShop**, đóng vai trò cung cấp dữ liệu qua WPGraphQL cho Frontend và các dịch vụ đồng bộ dữ liệu (`fitgear-manage`).
+Hệ thống quản trị nội dung và API GraphQL cho FitgearShop, xây dựng trên nền tảng WordPress, WooCommerce, Advanced Custom Fields (ACF) và WPGraphQL.
 
-## Yêu cầu hệ thống
-
-- **PHP:** `>= 8.3` (bắt buộc `declare(strict_types=1)` và typed class constants)
-- **WordPress:** `>= 6.4`
-- **Plugins cốt lõi:**
+## Yêu cầu môi trường
+- **PHP:** `>= 8.3` (bật `declare(strict_types=1)` và typed class constants)
+- **WordPress & Plugins:**
     - WooCommerce
-    - WPGraphQL
-    - WPGraphQL for WooCommerce (WooGraphQL)
     - Advanced Custom Fields (ACF)
+    - WPGraphQL
     - WPGraphQL for ACF
-    - Custom Post Type UI (CPT UI — dùng khi import `cpt.json`)
+    - WPGraphQL WooCommerce (WooGraphQL)
 
-## Cấu trúc thư mục
+## Cấu trúc Plugin mở rộng (`wp-content/plugins/custom-plugin`)
 
 ```text
-backend/
-├── README.md
-└── wp-content/
-    ├── plugins/
-    │   └── custom-plugin/
-    │       ├── index.php                                   # Entrypoint, kiểm tra PHP >= 8.3 & PSR-4 autoloader
-    │       ├── config/
-    │       │   ├── acf-fields.json                         # Export cấu hình toàn bộ ACF Field Groups
-    │       │   └── cpt.json                                # Export cấu hình Custom Post Types (tuki_item)
-    │       └── src/
-    │           ├── Plugin.php                              # Điều phối khởi tạo các module mở rộng
-    │           ├── Support/
-    │           │   ├── InputSanitizer.php                  # Chuẩn hóa & validate dữ liệu đầu vào GraphQL
-    │           │   └── TermGraphqlHelper.php               # Tiện ích dùng chung cho Taxonomy (resolver, where, lookup)
-    │           └── GraphQL/
-    │               ├── ProductBrand/                       # Mở rộng WPGraphQL cho taxonomy product_brand
-    │               │   ├── BrandMutationExtension.php
-    │               │   ├── BrandWhereExtension.php
-    │               │   └── BrandIdTypeExtension.php
-    │               ├── ProductCategory/                    # [Kế hoạch] Mở rộng WPGraphQL cho taxonomy product_cat
-    │               └── Product/                            # [Kế hoạch] Mở rộng WPGraphQL cho post_type product
-    └── themes/
-        └── custom-theme/                                   # Theme tối giản phục vụ kiến trúc Headless CMS
+custom-plugin/
+├── config/
+│   ├── acf-fields.json                 # Cấu hình nhóm trường ACF (Brand, Category, Product, Tuki Item)
+│   └── cpt.json                        # Cấu hình Custom Post Type (tuki_item)
+├── src/
+│   ├── Plugin.php                      # Điểm đăng ký tập trung các module mở rộng
+│   ├── Support/
+│   │   ├── InputSanitizer.php          # Chuẩn hóa & kiểm tra dữ liệu đầu vào (Radio "0"/"1", URL, chuỗi, mảng)
+│   │   └── TermGraphqlHelper.php       # Fallback resolver wp_termmeta, tạo meta_query và tra cứu Legacy ID
+│   ├── GraphQL/
+│   │   ├── ProductBrand/
+│   │   │   ├── BrandMutationExtension.php
+│   │   │   ├── BrandWhereExtension.php
+│   │   │   └── BrandIdTypeExtension.php
+│   │   └── ProductCategory/
+│   │       ├── CategoryMutationExtension.php
+│   │       ├── CategoryWhereExtension.php
+│   │       └── CategoryIdTypeExtension.php
+└── index.php                           # Autoloader PSR-4 (Fitgear\Cms\ -> src/) và khởi chạy Plugin
