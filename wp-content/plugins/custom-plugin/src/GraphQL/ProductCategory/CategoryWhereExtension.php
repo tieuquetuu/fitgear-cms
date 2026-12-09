@@ -105,20 +105,6 @@ final class CategoryWhereExtension
             register_graphql_connection_where_arg('Product', 'ProductCategory', self::WHERE_ARG_NAME, $argConfig);
             register_graphql_connection_where_arg('ProductCategory', 'ProductCategory', self::WHERE_ARG_NAME, $argConfig);
         }
-
-        if (function_exists('register_graphql_fields')) {
-            $whereTypes = [
-                'RootQueryToProductCategoryConnectionWhereArgs',
-                'ProductToProductCategoryConnectionWhereArgs',
-                'ProductCategoryToProductCategoryConnectionWhereArgs',
-            ];
-
-            foreach ($whereTypes as $whereType) {
-                register_graphql_fields($whereType, [
-                    self::WHERE_ARG_NAME => $argConfig,
-                ]);
-            }
-        }
     }
 
     /**
