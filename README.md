@@ -30,3 +30,15 @@ Repository quản lý mã nguồn mở rộng (`wp-content`) cho hệ thống Wo
 - **Lưu trữ & Resolver:**
     - Ghi đồng thời qua ACF sub-field keys (`group_6b0b8a2609179`) và `wp_termmeta` (`fg_info_*`, `fg_google_*`).
     - Đăng ký fallback resolver qua hook `graphql_resolve_field` cho `FitgearLegacyProductBrandMetaInfo` và `FitgearLegacyProductBrandMetaGoogle` để đảm bảo trả về đầy đủ dữ liệu khi `wp-graphql-woocommerce` resolve đối tượng `ProductBrand`.
+
+### Product Brand ACF Query Filters (`productBrands`)
+- **Module:** `wp-content/plugins/custom-plugin/includes/graphql-product-brand-where.php` (nạp qua `index.php`).
+- **Schema mở rộng:** Thêm `fitgearLegacyProductBrandMeta: Fitgear9yMnTm4NSzvG9rrwjM2ec8xZgh1cafXH8` vào `*ToPr9yMnTm4NSzvG9rrwjM2ec8xZgh1cafXH8`.
+- **Các tham số hỗ trợ (mặc định chuỗi rỗng `""` hoặc mảng rỗng `[]`):**
+    - `search` (`String`): Lọc `LIKE %...%` trên `fg_info_name`.
+    - `name` (`[String]`): Lọc chính xác (`IN`) trên `fg_info_name`.
+    - `nameLike` (`String`): Lọc `LIKE %...%` trên `fg_info_name`.
+    - `parent` (`[String]`): Lọc chính xác (`IN`) trên `fg_info_parent`.
+    - `slug` (`[String]`): Lọc chính xác (`IN`) trên `fg_info_key`.
+    - `include` (`[String]`): Bao gồm các term có `fg_info_id` nằm trong danh sách (`IN`).
+    - `exclude` (`[String]`): Loại trừ các term có `fg_info_id` nằm trong danh sách (`NOT IN` hoặc `NOT EXISTS`).
