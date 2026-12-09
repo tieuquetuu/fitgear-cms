@@ -939,10 +939,8 @@
         "show_in_graphql": 1,
         "graphql_field_name": "fitgearLegacyProductCategoryMeta",
         "graphql_capability": "",
-        "map_graphql_types_from_location_rules": 1,
-        "graphql_types": [
-            "ProductCategory"
-        ]
+        "map_graphql_types_from_location_rules": 0,
+        "graphql_types": ""
     },
     {
         "key": "group_6b0435c2d7e0a",
