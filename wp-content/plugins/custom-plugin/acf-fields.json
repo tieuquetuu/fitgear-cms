@@ -140,7 +140,7 @@
                             "Hiện"
                         ],
                         "default_value": "",
-                        "return_format": "value",
+                        "return_format": "array",
                         "allow_null": 0,
                         "other_choice": 0,
                         "allow_in_bindings": 0,
@@ -171,7 +171,7 @@
                             "Có"
                         ],
                         "default_value": "",
-                        "return_format": "value",
+                        "return_format": "array",
                         "allow_null": 0,
                         "other_choice": 0,
                         "allow_in_bindings": 0,

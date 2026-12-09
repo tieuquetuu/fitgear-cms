@@ -18,3 +18,15 @@ Repository quản lý mã nguồn mở rộng (`wp-content`) cho hệ thống Wo
     - Truy cập **WP Admin → ACF → Tools → Export Field Groups**, chọn tất cả các nhóm trường liên quan và xuất ra JSON.
     - Ghi đè vào `wp-content/plugins/custom-plugin/acf-fields.json`.
     - Commit và push thay đổi lên `fitgear-cms` trước, sau đó cập nhật tham chiếu submodule `backend` ở repo gốc `fitgear`.
+
+## WPGraphQL Custom Extensions
+
+### Product Brand ACF Mutations (`product_brand`)
+- **Module:** `wp-content/plugins/custom-plugin/includes/graphql-product-brand-mutations.php` (nạp qua `index.php`).
+- **Schema mở rộng:** Thêm input `fitgearLegacyProductBrandMeta` (`info`, `google`) vào `CreateProductBrandInput` và `UpdateProductBrandInput`.
+- **Chuẩn hóa dữ liệu:**
+    - Các trường Radio nhị phân (`published`, `isSale`) chỉ chấp nhận giá trị `"0"` hoặc `"1"` (`"0"`: Ẩn / Không, `"1"`: Hiện / Có), đồng bộ với `choices` dạng key-value trong `acf-fields.json`.
+    - Hỗ trợ cập nhật từng phần (partial update): chỉ ghi các trường con được truyền trong payload, giữ nguyên các trường còn lại.
+- **Lưu trữ & Resolver:**
+    - Ghi đồng thời qua ACF sub-field keys (`group_6b0b8a2609179`) và `wp_termmeta` (`fg_info_*`, `fg_google_*`).
+    - Đăng ký fallback resolver qua hook `graphql_resolve_field` cho `FitgearLegacyProductBrandMetaInfo` và `FitgearLegacyProductBrandMetaGoogle` để đảm bảo trả về đầy đủ dữ liệu khi `wp-graphql-woocommerce` resolve đối tượng `ProductBrand`.
