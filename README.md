@@ -42,3 +42,9 @@ Repository quản lý mã nguồn mở rộng (`wp-content`) cho hệ thống Wo
     - `slug` (`[String]`): Lọc chính xác (`IN`) trên `fg_info_key`.
     - `include` (`[String]`): Bao gồm các term có `fg_info_id` nằm trong danh sách (`IN`).
     - `exclude` (`[String]`): Loại trừ các term có `fg_info_id` nằm trong danh sách (`NOT IN` hoặc `NOT EXISTS`).
+
+### Product Brand Custom ID Type (`ProductBrandIdType.LEGACY_BRAND_ID`)
+- **Module:** `wp-content/plugins/custom-plugin/includes/graphql-product-brand-id-type.php` (nạp qua `index.php`).
+- **Schema mở rộng:** Thêm giá trị `LEGACY_BRAND_ID` (`legacy_brand_id`) vào enum `ProductBrandIdType` thông qua filter `graphql_ProductBrandIdType_values`.
+- **Cách dùng:** Hỗ trợ truy vấn đơn `productBrand(id: "<fg_info_id>", idType: LEGACY_BRAND_ID)` để lấy trực tiếp thương hiệu theo ID hệ thống cũ lưu trong meta `fg_info_id`.
+- **Cơ chế phân giải:** Bọc closure `resolve` của `RootQuery.productBrand` qua filter `graphql_RootQuery_fields` (priority `99`) để tra cứu `term_id` bằng `get_terms()` trên taxonomy `product_brand` và tải model qua `$context->get_loader('term')->load_deferred($term_id)` trước khi chạy resolver giải mã Global ID mặc định.
