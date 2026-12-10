@@ -28,7 +28,7 @@ final class CategoryIdTypeExtension
     {
         $values[self::ENUM_KEY] = [
             'value'       => self::ENUM_VALUE,
-            'description' => 'Tra cứu danh mục sản phẩm theo ID hệ thống cũ (fitgear9yMnTm4NSzvG9rrwjM2ec8xZgh1cafXH8.info.id / fg_info_id)',
+            'description' => 'Tra cứu danh mục sản phẩm theo ID hệ thống cũ (fitgearLegacyProductCategoryMeta.info.id / fg_info_id)',
         ];
 
         return $values;

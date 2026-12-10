@@ -10,7 +10,7 @@ use GraphQL\Error\UserError;
 final class BrandWhereExtension
 {
     private const string TAXONOMY = 'product_brand';
-    private const string WHERE_INPUT_TYPE = 'Fitgear9yMnTm4NSzvG9rrwjM2ec8xZgh1cafXH8';
+    private const string WHERE_INPUT_TYPE = 'FitgearLegacyProductBrandMetaWhereArgs';
     private const string WHERE_ARG_NAME = 'fitgearLegacyProductBrandMeta';
 
     /** @var array<string, string> */
