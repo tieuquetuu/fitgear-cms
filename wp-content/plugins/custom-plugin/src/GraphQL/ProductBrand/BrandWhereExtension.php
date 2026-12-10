@@ -83,14 +83,6 @@ final class BrandWhereExtension
             register_graphql_connection_where_arg('RootQuery', 'ProductBrand', self::WHERE_ARG_NAME, $argConfig);
             register_graphql_connection_where_arg('Product', 'ProductBrand', self::WHERE_ARG_NAME, $argConfig);
         }
-
-        if (function_exists('register_graphql_fields')) {
-            foreach (['EME9M9cSy9FvfHvcx2gMPkp1H5Dj4YaKufPRsAyon8Tf', 'ProductToPr9yMnTm4NSzvG9rrwjM2ec8xZgh1cafXH8'] as $whereType) {
-                register_graphql_fields($whereType, [
-                    self::WHERE_ARG_NAME => $argConfig,
-                ]);
-            }
-        }
     }
 
     /**
