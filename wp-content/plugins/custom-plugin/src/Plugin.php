@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Fitgear\Cms;
 
+use Fitgear\Cms\GraphQL\Product\ProductIdTypeExtension;
+use Fitgear\Cms\GraphQL\Product\ProductMutationExtension;
+use Fitgear\Cms\GraphQL\Product\ProductWhereExtension;
 use Fitgear\Cms\GraphQL\ProductBrand\BrandIdTypeExtension;
 use Fitgear\Cms\GraphQL\ProductBrand\BrandMutationExtension;
 use Fitgear\Cms\GraphQL\ProductBrand\BrandWhereExtension;
@@ -16,21 +19,34 @@ use Fitgear\Cms\GraphQL\TukiItem\TukiItemWhereExtension;
 
 final class Plugin
 {
-    public function register(): void
+    private static bool $registered = false;
+
+    public static function register(): void
     {
-        // Product Brand (product_brand)
+        if (self::$registered) {
+            return;
+        }
+
+        self::$registered = true;
+
+        // ProductBrand (product_brand -> fitgearLegacyProductBrandMeta)
         (new BrandMutationExtension())->register();
         (new BrandWhereExtension())->register();
         (new BrandIdTypeExtension())->register();
 
-        // Product Category (product_cat)
+        // ProductCategory (product_cat -> fitgear9yMnTm4NSzvG9rrwjM2ec8xZgh1cafXH8)
         (new CategoryMutationExtension())->register();
         (new CategoryWhereExtension())->register();
         (new CategoryIdTypeExtension())->register();
 
-        // Tuki Item (tuki_item)
+        // TukiItem (tuki_item -> fitgearTukiItemMeta)
         (new TukiItemMutationExtension())->register();
         (new TukiItemWhereExtension())->register();
         (new TukiItemIdTypeExtension())->register();
+
+        // Product (product -> fitgearLegacyProductMeta)
+        (new ProductMutationExtension())->register();
+        (new ProductWhereExtension())->register();
+        (new ProductIdTypeExtension())->register();
     }
 }

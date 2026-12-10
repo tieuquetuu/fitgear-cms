@@ -8,180 +8,210 @@ use GraphQL\Error\UserError;
 
 final class InputSanitizer
 {
-    /**
-     * Chuẩn hóa trường Radio nhị phân ("0" hoặc "1").
-     *
-     * @throws UserError
-     */
-    public static function sanitizeBinaryRadio(mixed $value, string $fieldLabel): string
+    private const array TRUTHY_RADIO_VALUES = [
+        '1',
+        'true',
+        'hiện',
+        'hien',
+        'có',
+        'co',
+        'còn hàng',
+        'con hang',
+        'nổi bật',
+        'noi bat',
+        'mặc định',
+        'mac dinh',
+    ];
+
+    private const array FALSY_RADIO_VALUES = [
+        '0',
+        'false',
+        'ẩn',
+        'an',
+        'không',
+        'khong',
+        'hết hàng',
+        'het hang',
+    ];
+
+    public static function sanitizeText(mixed $value, string $fieldLabel = ''): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        if (!is_scalar($value)) {
+            throw new UserError(sprintf('Trường "%s" phải là chuỗi ký tự hợp lệ.', $fieldLabel ?: 'text'));
+        }
+
+        return sanitize_text_field(trim((string) $value));
+    }
+
+    public static function sanitizeTextarea(mixed $value, string $fieldLabel = ''): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        if (!is_scalar($value)) {
+            throw new UserError(sprintf('Trường "%s" phải là văn bản hợp lệ.', $fieldLabel ?: 'textarea'));
+        }
+
+        return sanitize_textarea_field(trim((string) $value));
+    }
+
+    public static function sanitizeHtml(mixed $value, string $fieldLabel = ''): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        if (!is_scalar($value)) {
+            throw new UserError(sprintf('Trường "%s" phải là nội dung HTML hợp lệ.', $fieldLabel ?: 'html'));
+        }
+
+        return wp_kses_post(trim((string) $value));
+    }
+
+    public static function sanitizeUrl(mixed $value, string $fieldLabel = ''): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        if (!is_scalar($value)) {
+            throw new UserError(sprintf('Trường "%s" phải là đường dẫn URL hợp lệ.', $fieldLabel ?: 'url'));
+        }
+
+        $raw = trim((string) $value);
+        if ($raw === '') {
+            return '';
+        }
+
+        $sanitized = esc_url_raw($raw, ['http', 'https']);
+        if ($sanitized === '' || filter_var($sanitized, FILTER_VALIDATE_URL) === false) {
+            throw new UserError(sprintf(
+                'Giá trị URL "%s" ở trường "%s" không hợp lệ (chỉ chấp nhận http/https).',
+                $raw,
+                $fieldLabel ?: 'url'
+            ));
+        }
+
+        return $sanitized;
+    }
+
+    public static function sanitizeHexColor(mixed $value, string $fieldLabel = ''): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        if (!is_scalar($value)) {
+            throw new UserError(sprintf('Trường "%s" phải là mã màu hex hợp lệ.', $fieldLabel ?: 'color'));
+        }
+
+        $raw = trim((string) $value);
+        if ($raw === '') {
+            return '';
+        }
+
+        if (!str_starts_with($raw, '#')) {
+            $raw = '#' . $raw;
+        }
+
+        $normalized = sanitize_hex_color($raw);
+        if ($normalized === null || $normalized === '') {
+            throw new UserError(sprintf(
+                'Mã màu "%s" ở trường "%s" không hợp lệ (định dạng chuẩn: #RGB hoặc #RRGGBB).',
+                (string) $value,
+                $fieldLabel ?: 'color'
+            ));
+        }
+
+        return strtolower($normalized);
+    }
+
+    public static function sanitizeBinaryRadio(mixed $value, string $fieldLabel = ''): string
     {
         if ($value === null || $value === '') {
-            return '';
+            return '0';
         }
 
         if (is_bool($value)) {
             return $value ? '1' : '0';
         }
 
-        if (is_int($value)) {
-            $value = (string) $value;
-        }
-
-        if (is_string($value)) {
-            $normalized = trim($value);
-            if ($normalized === '0' || $normalized === '1') {
-                return $normalized;
+        if (is_int($value) || is_float($value)) {
+            if ((int) $value === 1) {
+                return '1';
+            }
+            if ((int) $value === 0) {
+                return '0';
             }
         }
 
-        throw new UserError(
-            sprintf('Giá trị trường "%s" không hợp lệ. Chỉ chấp nhận "0" hoặc "1".', $fieldLabel)
-        );
+        if (is_scalar($value)) {
+            $normalized = mb_strtolower(trim((string) $value), 'UTF-8');
+            if (in_array($normalized, self::TRUTHY_RADIO_VALUES, true)) {
+                return '1';
+            }
+            if (in_array($normalized, self::FALSY_RADIO_VALUES, true)) {
+                return '0';
+            }
+        }
+
+        throw new UserError(sprintf(
+            'Trường "%s" chỉ chấp nhận giá trị nhị phân ("0" hoặc "1").',
+            $fieldLabel ?: 'radio'
+        ));
     }
 
-    /**
-     * Làm sạch và xác thực định dạng URL.
-     *
-     * @throws UserError
-     */
-    public static function sanitizeUrl(mixed $value, string $fieldLabel): string
-    {
-        if ($value === null) {
-            return '';
-        }
-
-        if (!is_scalar($value)) {
-            throw new UserError(sprintf('Giá trị URL của trường "%s" phải là chuỗi.', $fieldLabel));
-        }
-
-        $trimmed = trim((string) $value);
-        if ($trimmed === '') {
-            return '';
-        }
-
-        $sanitized = esc_url_raw($trimmed);
-        if ($sanitized === '' || filter_var($sanitized, FILTER_VALIDATE_URL) === false) {
-            throw new UserError(sprintf('Giá trị URL của trường "%s" không hợp lệ.', $fieldLabel));
-        }
-
-        return $sanitized;
-    }
-
-    /**
-     * Làm sạch chuỗi văn bản một dòng.
-     *
-     * @throws UserError
-     */
-    public static function sanitizeText(mixed $value, string $fieldLabel): string
-    {
-        if ($value === null) {
-            return '';
-        }
-
-        if (!is_scalar($value)) {
-            throw new UserError(sprintf('Giá trị trường "%s" phải là chuỗi hợp lệ.', $fieldLabel));
-        }
-
-        return sanitize_text_field((string) $value);
-    }
-
-    /**
-     * Làm sạch chuỗi văn bản nhiều dòng (textarea).
-     *
-     * @throws UserError
-     */
-    public static function sanitizeTextarea(mixed $value, string $fieldLabel): string
-    {
-        if ($value === null) {
-            return '';
-        }
-
-        if (!is_scalar($value)) {
-            throw new UserError(sprintf('Giá trị trường "%s" phải là chuỗi hợp lệ.', $fieldLabel));
-        }
-
-        return sanitize_textarea_field((string) $value);
-    }
-
-    /**
-     * Xác thực và chuẩn hóa giá trị số nguyên.
-     *
-     * @throws UserError
-     */
-    public static function sanitizeInt(mixed $value, string $fieldLabel, bool $allowNegative = false): ?int
+    public static function sanitizeInt(mixed $value, string $fieldLabel = '', bool $allowNegative = false): ?int
     {
         if ($value === null || $value === '') {
             return null;
         }
 
-        if (is_bool($value) || !is_scalar($value)) {
-            throw new UserError(sprintf('Giá trị trường "%s" phải là số nguyên hợp lệ.', $fieldLabel));
+        if (is_bool($value) || !is_numeric($value)) {
+            throw new UserError(sprintf('Trường "%s" phải là số nguyên hợp lệ.', $fieldLabel ?: 'int'));
         }
 
-        $trimmed = trim((string) $value);
-        if ($trimmed === '') {
-            return null;
+        $intValue = (int) $value;
+        if ((float) $value !== (float) $intValue) {
+            throw new UserError(sprintf('Trường "%s" không được chứa phần thập phân.', $fieldLabel ?: 'int'));
         }
 
-        $validated = filter_var($trimmed, FILTER_VALIDATE_INT);
-        if ($validated === false) {
-            throw new UserError(sprintf('Giá trị trường "%s" phải là số nguyên hợp lệ.', $fieldLabel));
+        if (!$allowNegative && $intValue < 0) {
+            throw new UserError(sprintf('Trường "%s" không được nhỏ hơn 0.', $fieldLabel ?: 'int'));
         }
 
-        if (!$allowNegative && $validated < 0) {
-            throw new UserError(sprintf('Giá trị trường "%s" không được nhỏ hơn 0.', $fieldLabel));
-        }
-
-        return $validated;
+        return $intValue;
     }
 
-    /**
-     * Xác thực và chuẩn hóa giá trị số thực (giá bán, đơn giá).
-     *
-     * @throws UserError
-     */
-    public static function sanitizeFloat(mixed $value, string $fieldLabel, bool $allowNegative = false): ?float
+    public static function sanitizeFloat(mixed $value, string $fieldLabel = '', bool $allowNegative = false): ?float
     {
         if ($value === null || $value === '') {
             return null;
         }
 
-        if (is_bool($value) || !is_scalar($value)) {
-            throw new UserError(sprintf('Giá trị trường "%s" phải là số hợp lệ.', $fieldLabel));
+        if (is_bool($value) || !is_numeric($value)) {
+            throw new UserError(sprintf('Trường "%s" phải là số hợp lệ.', $fieldLabel ?: 'float'));
         }
 
-        $trimmed = trim((string) $value);
-        if ($trimmed === '') {
-            return null;
+        $floatValue = (float) $value;
+        if (!is_finite($floatValue)) {
+            throw new UserError(sprintf('Giá trị số ở trường "%s" không hợp lệ.', $fieldLabel ?: 'float'));
         }
 
-        if (!is_numeric($trimmed)) {
-            throw new UserError(sprintf('Giá trị trường "%s" phải là số hợp lệ.', $fieldLabel));
+        if (!$allowNegative && $floatValue < 0.0) {
+            throw new UserError(sprintf('Trường "%s" không được nhỏ hơn 0.', $fieldLabel ?: 'float'));
         }
 
-        $number = (float) $trimmed;
-        if (!is_finite($number)) {
-            throw new UserError(sprintf('Giá trị trường "%s" không hợp lệ.', $fieldLabel));
-        }
-
-        if (!$allowNegative && $number < 0.0) {
-            throw new UserError(sprintf('Giá trị trường "%s" không được nhỏ hơn 0.', $fieldLabel));
-        }
-
-        return $number;
+        return $floatValue;
     }
 
-    /**
-     * Chuẩn hóa giá trị Boolean (ACF true_false).
-     *
-     * @throws UserError
-     */
-    public static function sanitizeBool(mixed $value, string $fieldLabel): bool
+    public static function sanitizeBool(mixed $value, string $fieldLabel = ''): bool
     {
-        if ($value === null || $value === '') {
-            return false;
-        }
-
         if (is_bool($value)) {
             return $value;
         }
@@ -197,122 +227,99 @@ final class InputSanitizer
 
         if (is_string($value)) {
             $normalized = strtolower(trim($value));
-            if (in_array($normalized, ['1', 'true', 'yes'], true)) {
+            if (in_array($normalized, ['1', 'true', 'yes', 'on'], true)) {
                 return true;
             }
-            if (in_array($normalized, ['0', 'false', 'no'], true)) {
+            if (in_array($normalized, ['0', 'false', 'no', 'off', ''], true)) {
                 return false;
             }
         }
 
-        throw new UserError(sprintf('Giá trị trường "%s" phải là kiểu boolean (true/false).', $fieldLabel));
+        throw new UserError(sprintf('Trường "%s" phải là kiểu Boolean (true/false).', $fieldLabel ?: 'bool'));
     }
 
     /**
-     * Xác thực chuỗi nằm trong danh sách giá trị cho phép.
-     *
-     * @param list<string> $allowedValues
-     * @throws UserError
+     * @param array<int, string> $allowedValues
      */
-    public static function sanitizeEnum(mixed $value, array $allowedValues, string $fieldLabel): string
-    {
-        if ($value === null || $value === '') {
-            return '';
+    public static function sanitizeEnum(
+        mixed $value,
+        array $allowedValues,
+        string $fieldLabel = '',
+        bool $allowEmpty = false
+    ): string {
+        if ($value === null) {
+            if ($allowEmpty) {
+                return '';
+            }
+            throw new UserError(sprintf('Trường "%s" không được để trống.', $fieldLabel ?: 'enum'));
         }
 
         if (!is_scalar($value)) {
-            throw new UserError(sprintf('Giá trị trường "%s" phải là chuỗi hợp lệ.', $fieldLabel));
+            throw new UserError(sprintf('Trường "%s" phải là chuỗi giá trị hợp lệ.', $fieldLabel ?: 'enum'));
         }
 
-        $normalized = sanitize_text_field(trim((string) $value));
-        if ($normalized === '') {
+        $trimmed = trim((string) $value);
+        if ($trimmed === '' && $allowEmpty) {
             return '';
         }
 
-        if (!in_array($normalized, $allowedValues, true)) {
-            throw new UserError(
-                sprintf(
-                    'Giá trị "%s" của trường "%s" không hợp lệ. Các giá trị chấp nhận: %s.',
-                    $normalized,
-                    $fieldLabel,
-                    implode(', ', $allowedValues)
-                )
-            );
+        if (!in_array($trimmed, $allowedValues, true)) {
+            throw new UserError(sprintf(
+                'Giá trị "%s" của trường "%s" không hợp lệ. Các giá trị cho phép: %s.',
+                $trimmed,
+                $fieldLabel ?: 'enum',
+                implode(', ', $allowedValues)
+            ));
         }
 
-        return $normalized;
+        return $trimmed;
     }
 
     /**
-     * Làm sạch danh sách chuỗi đầu vào cho bộ lọc where, loại bỏ giá trị rỗng và trùng lặp.
-     *
-     * @return list<string>
-     * @throws UserError
+     * @return array<int, string>
      */
-    public static function sanitizeStringList(mixed $rawList, string $fieldName, string $contextName = 'where'): array
+    public static function sanitizeStringList(mixed $values, string $fieldLabel = ''): array
     {
-        if ($rawList === null || $rawList === '') {
+        if ($values === null) {
             return [];
         }
 
-        if (!is_array($rawList)) {
-            throw new UserError(
-                sprintf('Tham số "%s" trong %s phải là một mảng chuỗi.', $fieldName, $contextName)
-            );
+        if (!is_array($values)) {
+            $values = [$values];
         }
 
-        $cleaned = [];
-        foreach ($rawList as $item) {
-            if ($item === null) {
-                continue;
-            }
-            if (!is_scalar($item)) {
-                throw new UserError(
-                    sprintf('Phần tử trong mảng "%s" của %s không hợp lệ.', $fieldName, $contextName)
-                );
-            }
-            $value = sanitize_text_field((string) $item);
-            if ($value !== '') {
-                $cleaned[] = $value;
+        $result = [];
+        foreach ($values as $item) {
+            $sanitized = self::sanitizeText($item, $fieldLabel);
+            if ($sanitized !== '') {
+                $result[] = $sanitized;
             }
         }
 
-        return array_values(array_unique($cleaned));
+        return array_values(array_unique($result));
     }
 
     /**
-     * Làm sạch danh sách số nguyên đầu vào cho bộ lọc where, loại bỏ phần tử null và trùng lặp.
-     *
-     * @return list<int>
-     * @throws UserError
+     * @return array<int, int>
      */
-    public static function sanitizeIntList(
-        mixed $rawList,
-        string $fieldName,
-        string $contextName = 'where',
-        bool $allowNegative = false
-    ): array {
-        if ($rawList === null || $rawList === '') {
+    public static function sanitizeIntList(mixed $values, string $fieldLabel = '', bool $allowNegative = false): array
+    {
+        if ($values === null) {
             return [];
         }
 
-        if (!is_array($rawList)) {
-            throw new UserError(
-                sprintf('Tham số "%s" trong %s phải là một mảng số nguyên.', $fieldName, $contextName)
-            );
+        if (!is_array($values)) {
+            $values = [$values];
         }
 
-        $cleaned = [];
-        foreach ($rawList as $item) {
-            if ($item === null || $item === '') {
-                continue;
-            }
-            $parsed = self::sanitizeInt($item, sprintf('%s.%s', $contextName, $fieldName), $allowNegative);
-            if ($parsed !== null) {
-                $cleaned[] = $parsed;
+        $result = [];
+        foreach ($values as $item) {
+            $sanitized = self::sanitizeInt($item, $fieldLabel, $allowNegative);
+            if ($sanitized !== null) {
+                $result[] = $sanitized;
             }
         }
 
-        return array_values(array_unique($cleaned));
+        return array_values(array_unique($result));
     }
 }

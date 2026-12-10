@@ -1316,6 +1316,37 @@
                         "graphql_capability": "",
                         "graphql_non_null": 0,
                         "save_other_choice": 0
+                    },
+                    {
+                        "key": "field_6b1a93266dc92",
+                        "label": "Hiện Size",
+                        "name": "show_size",
+                        "aria-label": "",
+                        "type": "radio",
+                        "instructions": "",
+                        "required": 0,
+                        "conditional_logic": 0,
+                        "wrapper": {
+                            "width": "25",
+                            "class": "",
+                            "id": ""
+                        },
+                        "choices": [
+                            "Không",
+                            "Có"
+                        ],
+                        "default_value": "",
+                        "return_format": "value",
+                        "allow_null": 0,
+                        "other_choice": 0,
+                        "allow_in_bindings": 0,
+                        "layout": "vertical",
+                        "show_in_graphql": 1,
+                        "graphql_description": "",
+                        "graphql_field_name": "showSize",
+                        "graphql_capability": "",
+                        "graphql_non_null": 0,
+                        "save_other_choice": 0
                     }
                 ]
             },
