@@ -1,35 +1,319 @@
 # FitgearShop Backend CMS (`fitgear-cms`)
 
-Hệ thống quản trị nội dung và API GraphQL cho FitgearShop, xây dựng trên nền tảng WordPress, WooCommerce, Advanced Custom Fields (ACF) và WPGraphQL.
+Hệ thống quản trị nội dung (CMS), quản lý tồn kho đồng bộ đa kênh và API GraphQL cho **FitgearShop**, vận hành trên nền tảng WordPress, WooCommerce, Advanced Custom Fields (ACF) và hệ sinh thái WPGraphQL.
 
-## Yêu cầu môi trường
-- **PHP:** `>= 8.3` (bật `declare(strict_types=1)` và typed class constants)
-- **WordPress & Plugins:**
-    - WooCommerce
-    - Advanced Custom Fields (ACF)
-    - WPGraphQL
-    - WPGraphQL for ACF
-    - WPGraphQL WooCommerce (WooGraphQL)
+---
 
-## Cấu trúc Plugin mở rộng (`wp-content/plugins/custom-plugin`)
+## 1. Yêu cầu kỹ thuật & Plugins bắt buộc
+
+### Môi trường máy chủ
+- **PHP:** `>= 8.3` (bắt buộc — plugin sử dụng `declare(strict_types=1)`, typed class constants và first-class callable syntax).
+- **WordPress:** `>= 6.4`
+- **Cơ sở dữ liệu:** MySQL `8.0+` hoặc MariaDB `10.6+`
+
+### Plugins WordPress phụ thuộc
+| Plugin | Vai trò trong hệ thống |
+| :--- | :--- |
+| **WooCommerce** | Quản lý sản phẩm (`product`), danh mục (`product_cat`), đơn hàng và biến thể |
+| **Advanced Custom Fields (ACF)** | Quản lý các nhóm metadata kế thừa và dữ liệu đồng bộ kho Tuki |
+| **Custom Post Type UI (CPT UI)** | Đăng ký Custom Post Type `tuki_item` (*Mã hàng kho*) |
+| **WPGraphQL** | Cung cấp lõi GraphQL API (`/graphql`) |
+| **WPGraphQL for ACF** | Ánh xạ các Field Group của ACF vào GraphQL Schema |
+| **WPGraphQL WooCommerce (WooGraphQL)** | Mở rộng schema cho `Product`, `ProductCategory`, `ProductBrand` |
+| **Fitgear Custom Plugin** (`custom-plugin`) | Plugin mở rộng custom mutations, bộ lọc `where`, tra cứu `idType` và fallback resolvers |
+
+---
+
+## 2. Cấu trúc thư mục Backend & Plugin
+
+Repository `backend/` là Git submodule `fitgear-cms` của dự án `gitgear`. Toàn bộ mã nguồn mở rộng nghiệp vụ được đóng gói tại `wp-content/plugins/custom-plugin`:
 
 ```text
-custom-plugin/
-├── config/
-│   ├── acf-fields.json                 # Cấu hình nhóm trường ACF (Brand, Category, Product, Tuki Item)
-│   └── cpt.json                        # Cấu hình Custom Post Type (tuki_item)
-├── src/
-│   ├── Plugin.php                      # Điểm đăng ký tập trung các module mở rộng
-│   ├── Support/
-│   │   ├── InputSanitizer.php          # Chuẩn hóa & kiểm tra dữ liệu đầu vào (Radio "0"/"1", URL, chuỗi, mảng)
-│   │   └── TermGraphqlHelper.php       # Fallback resolver wp_termmeta, tạo meta_query và tra cứu Legacy ID
-│   ├── GraphQL/
-│   │   ├── ProductBrand/
-│   │   │   ├── BrandMutationExtension.php
-│   │   │   ├── BrandWhereExtension.php
-│   │   │   └── BrandIdTypeExtension.php
-│   │   └── ProductCategory/
-│   │       ├── CategoryMutationExtension.php
-│   │       ├── CategoryWhereExtension.php
-│   │       └── CategoryIdTypeExtension.php
-└── index.php                           # Autoloader PSR-4 (Fitgear\Cms\ -> src/) và khởi chạy Plugin
+backend/
+├── README.md                                       # Tài liệu kỹ thuật hệ thống Backend CMS
+└── wp-content/
+    └── plugins/
+        └── custom-plugin/                          # Fitgear Custom Plugin (v1.1.0)
+            ├── index.php                           # Kiểm tra phiên bản PHP >= 8.3, PSR-4 Autoloader (Fitgear\Cms\ -> src/) & bootstrap
+            ├── config/
+            │   ├── acf-fields.json                 # Cấu hình export 4 nhóm trường ACF
+            │   └── cpt.json                        # Cấu hình export Custom Post Type tuki_item
+            └── src/
+                ├── Plugin.php                      # Điều phối đăng ký toàn bộ GraphQL extensions
+                ├── Support/
+                │   ├── InputSanitizer.php          # Chuẩn hóa & kiểm tra tính hợp lệ dữ liệu đầu vào GraphQL
+                │   ├── TermGraphqlHelper.php       # Fallback resolver wp_termmeta, meta_query & tra cứu Legacy ID (Taxonomy)
+                │   └── PostGraphqlHelper.php       # Fallback resolver wp_postmeta, meta_query & tra cứu/kiểm tra trùng Unique Meta (CPT)
+                └── GraphQL/
+                    ├── ProductBrand/               # Mở rộng taxonomy product_brand (fitgearLegacyProductBrandMeta)
+                    │   ├── BrandMutationExtension.php
+                    │   ├── BrandWhereExtension.php
+                    │   └── BrandIdTypeExtension.php
+                    ├── ProductCategory/            # Mở rộng taxonomy product_cat (fitgearLegacyProductCategoryMeta)
+                    │   ├── CategoryMutationExtension.php
+                    │   ├── CategoryWhereExtension.php
+                    │   └── CategoryIdTypeExtension.php
+                    └── TukiItem/                   # Mở rộng CPT tuki_item (fitgearTukiItemMeta)
+                        ├── TukiItemMutationExtension.php
+                        ├── TukiItemWhereExtension.php
+                        └── TukiItemIdTypeExtension.php
+```
+
+---
+
+## 3. Quy trình cài đặt, cấu hình & làm mới Schema
+
+### Bước 1: Kích hoạt Plugin
+1. Đảm bảo toàn bộ các plugin phụ thuộc ở Mục 1 đã được cài đặt và kích hoạt.
+2. Vào **WP Admin → Plugins**, kích hoạt **Fitgear Custom Plugin** (`v1.1.0`). Nếu máy chủ chạy phiên bản PHP thấp hơn `8.3`, plugin sẽ tự động dừng nạp và hiển thị cảnh báo trong trang quản trị.
+
+### Bước 2: Import cấu hình Custom Post Type & ACF
+1. **Import CPT `tuki_item`:** Vào **CPT UI → Tools → Import Post Types**, dán nội dung tệp `config/cpt.json` và nhấn **Import**.
+2. **Import ACF Field Groups:** Vào **ACF → Tools → Import Field Groups**, chọn tệp `config/acf-fields.json` và nhấn **Import JSON**.
+
+### Bước 3: Kiểm tra ánh xạ GraphQL trong ACF
+Đảm bảo cả 4 nhóm trường ACF đều đã bật **Show in GraphQL** và ánh xạ đúng kiểu GraphQL tương ứng trong giao diện chỉnh sửa Field Group:
+
+| Field Group | Key | Đối tượng gắn | GraphQL Field Name | GraphQL Type |
+| :--- | :--- | :--- | :--- | :--- |
+| **Fitgear Legacy Product Brand Meta** | `group_6b0b8a2609179` | Taxonomy: `product_brand` | `fitgearLegacyProductBrandMeta` | `ProductBrand` |
+| **Fitgear Legacy Product Category Meta** | `group_6b0b930bd208e` | Taxonomy: `product_cat` | `fitgearLegacyProductCategoryMeta` | `ProductCategory` |
+| **Fitgear Legacy Product Meta** | `group_6b0435c2d7e0a` | Post Type: `product` | `fitgearLegacyProductMeta` | `Product` |
+| **Fitgear Tuki Item Meta** | `group_6b10a1c0d1001` | Post Type: `tuki_item` | `fitgearTukiItemMeta` | `TukiItem` |
+
+### Bước 4: Làm mới GraphQL Schema
+Sau mỗi lần cập nhật mã nguồn PHP, chỉnh sửa ACF Field Group hoặc import cấu hình mới:
+1. Vào **WP Admin → GraphQL → Settings** và nhấn **Save Changes** để tái tạo Schema.
+2. Nếu hệ thống có bật **WPGraphQL Smart Cache**, thực hiện xóa cache trước khi kiểm thử trên **GraphiQL IDE**.
+
+---
+
+## 4. Tài liệu API WPGraphQL mở rộng
+
+Tất cả các mutation đều hỗ trợ **cập nhật từng phần (partial update)**: chỉ những trường có mặt trong payload gửi lên mới được ghi đè, các trường còn lại giữ nguyên giá trị hiện có trong cơ sở dữ liệu.
+
+---
+
+### 4.1. Thương hiệu sản phẩm (`product_brand` — `fitgearLegacyProductBrandMeta`)
+
+#### Cấu trúc dữ liệu
+- **Nhóm `info` (`fg_info`):**
+  - `name` (`String` — `fg_info_name`): Tên thương hiệu.
+  - `id` (`String` — `fg_info_id`): ID thương hiệu từ hệ thống cũ.
+  - `key` (`String` — `fg_info_key`): Key/slug định danh thương hiệu.
+  - `published` (`String` — `fg_info_published`): Trạng thái hiển thị (`"0"`: Ẩn, `"1"`: Hiện).
+  - `isSale` (`String` — `fg_info_is_sale`): Trạng thái khuyến mãi (`"0"`: Không, `"1"`: Có).
+  - `image` (`String` — `fg_info_image`): URL hình ảnh đại diện thương hiệu.
+  - `link` (`String` — `fg_info_link`): URL liên kết thương hiệu.
+  - `parent` (`String` — `fg_info_parent`): ID thương hiệu cha.
+- **Nhóm `google` (`fg_google`):**
+  - `title` (`String` — `fg_google_title`): Tiêu đề SEO.
+  - `keywords` (`String` — `fg_google_keywords`): Từ khóa SEO.
+  - `description` (`String` — `fg_google_description`): Mô tả SEO.
+
+#### Các thao tác GraphQL hỗ trợ
+1. **Mutation (`createProductBrand`, `updateProductBrand`):** Nhận trường `fitgearLegacyProductBrandMeta: { info, google }`.
+2. **Lọc danh sách (`productBrands(where: { fitgearLegacyProductBrandMeta })`):**
+   - Áp dụng trên `RootQuery -> ProductBrand` và `Product -> ProductBrand`.
+   - Tham số lọc: `search` (LIKE trên `fg_info_name`), `name` (`[String]`), `nameLike` (`String`), `parent` (`[String]`), `slug` (`[String]` khớp `fg_info_key`), `include` (`[String]` khớp `fg_info_id`), `exclude` (`[String]` loại trừ theo `fg_info_id`).
+3. **Tra cứu đơn (`productBrand(id, idType: LEGACY_BRAND_ID)`):** Tra cứu thương hiệu theo `fg_info_id`.
+
+```graphql
+query GetBrandByLegacyId {
+  productBrand(id: "210", idType: LEGACY_BRAND_ID) {
+    databaseId
+    name
+    fitgearLegacyProductBrandMeta {
+      info {
+        id
+        name
+        key
+        published
+        isSale
+      }
+      google {
+        title
+      }
+    }
+  }
+}
+```
+
+---
+
+### 4.2. Danh mục sản phẩm (`product_cat` — `fitgearLegacyProductCategoryMeta`)
+
+#### Cấu trúc dữ liệu
+- **Nhóm `info` (`fg_info`):**
+  - `name` (`String` — `fg_info_name`), `id` (`String` — `fg_info_id`), `key` (`String` — `fg_info_key`), `type` (`String` — `fg_info_type`), `parent` (`String` — `fg_info_parent`), `ordering` (`String` — `fg_info_ordering`).
+  - `published` (`String` — `fg_info_published`: `"0"` | `"1"`), `isSale` (`String` — `fg_info_is_sale`: `"0"` | `"1"`), `home` (`String` — `fg_info_home`: `"0"` | `"1"`).
+  - `image` (`String` — `fg_info_image`), `ads` (`String` — `fg_info_ads`), `icon` (`String` — `fg_info_icon`), `icon2` (`String` — `fg_info_icon2`).
+- **Nhóm `google` (`fg_google`):** `title`, `keywords`, `description`.
+
+#### Các thao tác GraphQL hỗ trợ
+1. **Mutation (`createProductCategory`, `updateProductCategory`):** Nhận trường `fitgearLegacyProductCategoryMeta: { info, google }`.
+2. **Lọc danh sách (`productCategories(where: { fitgearLegacyProductCategoryMeta })`):**
+   - Áp dụng trên `RootQuery -> ProductCategory`, `Product -> ProductCategory` và `ProductCategory -> ProductCategory`.
+   - Tham số lọc: `search`, `name`, `nameLike`, `parent`, `slug`, `include`, `exclude`, `type` (`[String]`), `published` (`"0"` | `"1"`), `home` (`"0"` | `"1"`), `isSale` (`"0"` | `"1"`).
+3. **Tra cứu đơn (`productCategory(id, idType: LEGACY_CATEGORY_ID)`):** Tra cứu danh mục theo `fg_info_id`.
+
+```graphql
+query FilterCategories {
+  productCategories(
+    where: {
+      fitgearLegacyProductCategoryMeta: {
+        published: "1"
+        home: "1"
+        type: ["audio"]
+      }
+    }
+  ) {
+    nodes {
+      databaseId
+      name
+      fitgearLegacyProductCategoryMeta {
+        info {
+          id
+          name
+          ordering
+          home
+        }
+      }
+    }
+  }
+}
+```
+
+---
+
+### 4.3. Mã hàng kho Tuki (`tuki_item` — `fitgearTukiItemMeta`)
+
+Custom Post Type `tuki_item` lưu trữ danh mục mã hàng tồn kho từ phần mềm quản lý bán hàng Tuki để đối chiếu với sản phẩm trên FitgearShop CMS, Shopee1 và TikTok Shop.
+
+#### Cấu trúc dữ liệu
+1. **Nhóm `info` (`fg_tuki_info` — Dữ liệu kho Tuki):**
+   - `maHang` (`String` — `fg_tuki_info_ma_hang`): **Bắt buộc khi tạo mới & duy nhất toàn bảng `tuki_item`**.
+   - `nhomHang` (`String` — `fg_tuki_info_nhom_hang`): Nhóm hàng Tuki.
+   - `dvt` (`String` — `fg_tuki_info_dvt`): Đơn vị tính.
+   - `tenMatHang` (`String` — `fg_tuki_info_ten_mat_hang`): Tên mặt hàng trong kho Tuki.
+   - `giaBan` (`Float` — `fg_tuki_info_gia_ban`): Giá bán niêm yết (`>= 0`).
+   - `tonKho` (`Int` — `fg_tuki_info_ton_kho`): Tồn kho thực tế (`>= 0`).
+   - `tonDemo` (`Int` — `fg_tuki_info_ton_demo`): Tồn hàng demo/trưng bày (`>= 0`).
+   - `isDemoCode` (`Boolean` — `fg_tuki_info_is_demo_code`): Đánh dấu mã Demo chuyên biệt (`DM*`/`FG*`).
+   - `lastSyncedAt` (`String` — `fg_tuki_info_last_synced_at`): Dấu thời gian lần đồng bộ gần nhất.
+   - `ghiChuKho` (`String` — `fg_tuki_info_ghi_chu_kho`): Ghi chú nội bộ kho.
+2. **Nhóm `link` (`fg_tuki_link` — Liên kết sản phẩm Web):**
+   - `linkStatus` (`String` — `fg_tuki_link_link_status`): Chỉ chấp nhận `"unlinked"`, `"auto_matched"`, `"linked"`, `"ignored"`.
+   - `wpProduct` (`Int` — `fg_tuki_link_wp_product`): ID bài viết thuộc `post_type: product` trên FitgearShop CMS (truyền `0` hoặc `null` để gỡ liên kết).
+   - `legacyProductId` (`String` — `fg_tuki_link_legacy_product_id`): Product ID trên hệ thống web cũ.
+   - `legacyColorId` (`String` — `fg_tuki_link_legacy_color_id`): Color ID trên hệ thống web cũ.
+   - `legacySizeId` (`String` — `fg_tuki_link_legacy_size_id`): Size ID trên hệ thống web cũ.
+   - `ghiChu` (`String` — `fg_tuki_link_ghi_chu`): Ghi chú đối chiếu.
+3. **Nhóm `shopee1` (`fg_tuki_shopee1` — BigSeller Shopee1):**
+   - `itemId` (`String`), `variationId` (`String`), `tonKho` (`Int`), `tenSanPham` (`String`), `thongTinPhanLoai` (`String`), `giaBan` (`Float`).
+4. **Nhóm `tiktok` (`fg_tuki_tiktok` — BigSeller TikTok):**
+   - `productId` (`String`), `skuId` (`String`), `tonKho` (`Int`), `tenSanPham` (`String`), `thongTinPhanLoai` (`String`), `giaBan` (`Float`).
+
+#### Các thao tác GraphQL hỗ trợ
+1. **Mutation (`createTukiItem`, `updateTukiItem`):** Nhận trường `fitgearTukiItemMeta: { info, link, shopee1, tiktok }`.
+2. **Lọc danh sách (`tukiItems(where: { fitgearTukiItemMeta })`):**
+   - `search` (`String`): Tìm mờ (`LIKE`) đồng thời trên `maHang` và `tenMatHang`.
+   - `maHang` (`[String]`), `maHangLike` (`String`), `nhomHang` (`[String]`).
+   - `isDemoCode` (`Boolean`), `linkStatus` (`[String]`), `wpProduct` (`[Int]`), `legacyProductId` (`[String]`).
+   - `shopee1ItemId` (`[String]`), `tiktokProductId` (`[String]`), `hasShopee1` (`Boolean`), `hasTiktok` (`Boolean`).
+3. **Tra cứu đơn (`tukiItem(id, idType: MA_HANG)`):** Tra cứu trực tiếp mã hàng kho theo `fg_tuki_info_ma_hang`.
+
+```graphql
+query GetAndFilterTukiItems {
+  singleItem: tukiItem(id: "STAX000001", idType: MA_HANG) {
+    databaseId
+    title
+    fitgearTukiItemMeta {
+      info {
+        maHang
+        tenMatHang
+        tonKho
+        tonDemo
+        giaBan
+        isDemoCode
+      }
+      link {
+        linkStatus
+        legacyProductId
+      }
+      shopee1 {
+        itemId
+        tonKho
+      }
+      tiktok {
+        productId
+        tonKho
+      }
+    }
+  }
+
+  matchedItems: tukiItems(
+    where: {
+      fitgearTukiItemMeta: {
+        linkStatus: ["linked", "auto_matched"]
+        isDemoCode: false
+        hasShopee1: true
+      }
+    }
+  ) {
+    nodes {
+      databaseId
+      fitgearTukiItemMeta {
+        info {
+          maHang
+          tonKho
+        }
+      }
+    }
+  }
+}
+```
+
+---
+
+### 4.4. Cấu hình ACF Sản phẩm (`product` — `fitgearLegacyProductMeta`)
+
+Nhóm trường `group_6b0435c2d7e0a` đã được định nghĩa sẵn trong `config/acf-fields.json` để phục vụ đồng bộ dữ liệu sản phẩm và biến thể từ hệ thống cũ:
+- `fg_info` (`info`): `id`, `userId`, `stock`, `price`, `priceRegular`, `priceSale`, `url`, `thumbnailSrc`, `published`, `hot`, `homeSale`, `homeSapve`.
+- `fg_desc` (`description`): `title`, `title2`, `categoryId`, `brandId`, `warranty`, `status`, `gift`, `linkYt`, `content`, `contentKt`.
+- `fg_google` (`google`): `title`, `keywords`, `description`.
+- `fg_size` (`sizes` — Repeater): `name`, `id`, `productId`, `default`, `kho`, `price`, `priceRegular`, `priceSale`, `thumbnailSrc`, `tukiCode`.
+- `fg_color` (`colors` — Repeater): `name`, `id`, `productId`, `color`, `default`, `stock`, `kho`, `tukiCode`, `price`, `priceRegular`, `priceSale`, kèm nested repeater `files` (`id`, `name`, `colorId`, `src`, `ordering`).
+
+*(Ghi chú: Extension PHP cho mutation/where/idType của `fitgearLegacyProductMeta` sẽ được triển khai ở giai đoạn tiếp theo.)*
+
+---
+
+## 5. Quy ước kiến trúc & Xử lý lỗi
+
+- **Cơ chế ghi song song (Dual-Write):** Mọi mutation đều cập nhật đồng thời qua `update_field($fieldKey, ...)` của ACF và `update_term_meta` / `update_post_meta` cho cả meta key thực (`fg_*`) lẫn meta reference key (`_fg_*`), đảm bảo dữ liệu hiển thị đồng nhất trên WP Admin lẫn GraphQL.
+- **Fallback Resolver (`graphql_resolve_field`):** `TermGraphqlHelper::resolveMetaSubfield` và `PostGraphqlHelper::resolveMetaSubfield` tự động đọc trực tiếp từ bảng `wp_termmeta` / `wp_postmeta` (có ép kiểu `string`, `int`, `float`, `bool`) nếu `wp-graphql-acf` trả về `null`.
+- **Xử lý lỗi chuẩn GraphQL:**
+  - Các lỗi vi phạm dữ liệu đầu vào (thiếu trường bắt buộc, trùng `maHang`, sai định dạng URL, số âm, sai enum, sai `wpProduct`) ném `GraphQL\Error\UserError` với thông báo tiếng Việt rõ ràng cho client.
+  - Các ngoại lệ hệ thống bất ngờ được ghi chi tiết vào PHP error log với tiền tố `[Fitgear Custom Plugin]` và trả về thông báo an toàn cho client.
+
+---
+
+## 6. Quy trình Git Workflow (Submodule `fitgear-cms`)
+
+Khi có thay đổi mã nguồn hoặc cấu hình trong thư mục `backend/`:
+
+```bash
+# 1. Commit & push tại submodule backend (fitgear-cms)
+cd backend
+git status
+git add -A
+git commit -m "docs(readme): update complete backend CMS documentation"
+git push
+
+# 2. Quay về thư mục gốc gitgear để cập nhật tham chiếu submodule
+cd ..
+git add backend
+git commit -m "chore(cms): update backend submodule pointer"
+git push
+```

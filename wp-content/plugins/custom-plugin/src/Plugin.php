@@ -10,6 +10,9 @@ use Fitgear\Cms\GraphQL\ProductBrand\BrandWhereExtension;
 use Fitgear\Cms\GraphQL\ProductCategory\CategoryIdTypeExtension;
 use Fitgear\Cms\GraphQL\ProductCategory\CategoryMutationExtension;
 use Fitgear\Cms\GraphQL\ProductCategory\CategoryWhereExtension;
+use Fitgear\Cms\GraphQL\TukiItem\TukiItemIdTypeExtension;
+use Fitgear\Cms\GraphQL\TukiItem\TukiItemMutationExtension;
+use Fitgear\Cms\GraphQL\TukiItem\TukiItemWhereExtension;
 
 final class Plugin
 {
@@ -24,5 +27,10 @@ final class Plugin
         (new CategoryMutationExtension())->register();
         (new CategoryWhereExtension())->register();
         (new CategoryIdTypeExtension())->register();
+
+        // Tuki Item (tuki_item)
+        (new TukiItemMutationExtension())->register();
+        (new TukiItemWhereExtension())->register();
+        (new TukiItemIdTypeExtension())->register();
     }
 }
