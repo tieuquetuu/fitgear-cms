@@ -89,7 +89,7 @@ final class ProductIdTypeExtension
                  FROM {$wpdb->posts} p
                  INNER JOIN {$wpdb->postmeta} pm ON p.ID = pm.post_id
                  WHERE p.post_type = %s
-                   AND p.post_status NOT IN ('trash', 'auto-draft', 'inherit')
+                   AND p.post_status NOT IN ('auto-draft', 'inherit')
                    AND pm.meta_key = %s
                    AND pm.meta_value = %s
                  ORDER BY p.ID ASC
