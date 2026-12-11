@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Fitgear\Cms;
 
+use Fitgear\Cms\GraphQL\Category\NewCategoryIdTypeExtension;
+use Fitgear\Cms\GraphQL\Category\NewCategoryMutationExtension;
+use Fitgear\Cms\GraphQL\Category\NewCategoryWhereExtension;
 use Fitgear\Cms\GraphQL\Product\ProductIdTypeExtension;
 use Fitgear\Cms\GraphQL\Product\ProductMutationExtension;
 use Fitgear\Cms\GraphQL\Product\ProductWhereExtension;
@@ -28,6 +31,11 @@ final class Plugin
         }
 
         self::$registered = true;
+
+        // Category (category -> fitgearLegacyNewCategoryMeta)
+        (new NewCategoryMutationExtension())->register();
+        (new NewCategoryWhereExtension())->register();
+        (new NewCategoryIdTypeExtension())->register();
 
         // ProductBrand (product_brand -> fitgearLegacyProductBrandMeta)
         (new BrandMutationExtension())->register();
