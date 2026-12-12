@@ -50,7 +50,7 @@ final class Plugin
         (new BrandWhereExtension())->register();
         (new BrandIdTypeExtension())->register();
 
-        // ProductCategory (product_cat -> fitgear9yMnTm4NSzvG9rrwjM2ec8xZgh1cafXH8)
+        // ProductCategory (product_cat -> fitgearLegacyProductCategoryMeta)
         (new CategoryMutationExtension())->register();
         (new CategoryWhereExtension())->register();
         (new CategoryIdTypeExtension())->register();
