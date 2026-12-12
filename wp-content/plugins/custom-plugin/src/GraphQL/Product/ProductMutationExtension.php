@@ -10,11 +10,14 @@ use GraphQL\Error\UserError;
 use GraphQL\Type\Definition\ResolveInfo;
 use Throwable;
 use WC_Product;
+use WP_Error;
 use WP_Post;
 use WPGraphQL\AppContext;
 
 final class ProductMutationExtension
 {
+    private const string BRAND_TAXONOMY = 'product_brand';
+
     private const string ROOT_INPUT_TYPE = 'FitgearLegacyProductMetaInput';
     private const string INFO_INPUT_TYPE = 'FitgearLegacyProductInfoInput';
     private const string DESC_INPUT_TYPE = 'FitgearLegacyProductDescriptionInput';
@@ -288,11 +291,16 @@ final class ProductMutationExtension
             'description' => 'Dữ liệu ACF Fitgear Legacy Product Meta.',
         ];
 
+        $fields['brands'] = [
+            'type' => ['list_of' => 'Int'],
+            'description' => 'Danh sách WordPress Term ID của thương hiệu (product_brand).',
+        ];
+
         return $fields;
     }
 
     /**
-     * Bọc trực tiếp resolver của createProduct và updateProduct để validate trước và ghi ACF/postmeta ngay sau khi sản phẩm được tạo/cập nhật.
+     * Bọc trực tiếp resolver của createProduct và updateProduct để validate trước và ghi ACF/postmeta + product_brand ngay sau khi sản phẩm được tạo/cập nhật.
      *
      * @param array<string, mixed> $fields
      * @return array<string, mixed>
@@ -316,10 +324,15 @@ final class ProductMutationExtension
                 $input = is_array($args['input'] ?? null) ? $args['input'] : [];
                 $hasMeta = array_key_exists('fitgearLegacyProductMeta', $input)
                     && $input['fitgearLegacyProductMeta'] !== null;
+                $hasBrands = array_key_exists('brands', $input)
+                    && $input['brands'] !== null;
 
                 $excludePostId = $self->extractTargetPostIdFromInput($input);
                 $sanitized = $hasMeta
                     ? $self->sanitizePayload($input['fitgearLegacyProductMeta'], $excludePostId)
+                    : [];
+                $sanitizedBrandIds = $hasBrands
+                    ? $self->sanitizeBrandIds($input['brands'])
                     : [];
 
                 $capturedPostId = 0;
@@ -341,17 +354,23 @@ final class ProductMutationExtension
                     remove_action('save_post_product', $captureId, 10);
                 }
 
-                if ($hasMeta) {
+                if ($hasMeta || $hasBrands) {
                     $postId = $self->resolveProductIdFromMutationResult($result);
                     if ($postId <= 0) {
                         $postId = $capturedPostId > 0 ? $capturedPostId : $excludePostId;
                     }
 
                     if ($postId <= 0) {
-                        throw new UserError('Không xác định được ID sản phẩm sau khi lưu để cập nhật fitgearLegacyProductMeta.');
+                        throw new UserError('Không xác định được ID sản phẩm sau khi lưu để cập nhật dữ liệu mở rộng.');
                     }
 
-                    $self->persistSanitizedPayload($postId, $sanitized);
+                    if ($hasBrands) {
+                        $self->persistBrandTerms($postId, $sanitizedBrandIds);
+                    }
+
+                    if ($hasMeta) {
+                        $self->persistSanitizedPayload($postId, $sanitized);
+                    }
                 }
 
                 return $result;
@@ -421,6 +440,55 @@ final class ProductMutationExtension
         }
 
         return $result;
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function sanitizeBrandIds(mixed $rawBrands): array
+    {
+        if (!is_array($rawBrands)) {
+            throw new UserError('Trường brands phải là danh sách số nguyên Term ID của product_brand.');
+        }
+
+        if (!taxonomy_exists(self::BRAND_TAXONOMY)) {
+            throw new UserError(sprintf('Taxonomy "%s" chưa được đăng ký trên hệ thống.', self::BRAND_TAXONOMY));
+        }
+
+        $cleanIds = [];
+        foreach ($rawBrands as $index => $rawId) {
+            $brandId = InputSanitizer::sanitizeInt($rawId, sprintf('brands[%d]', $index), true);
+            if ($brandId === null || $brandId <= 0) {
+                throw new UserError(sprintf('Giá trị brands[%d] phải là số nguyên dương hợp lệ.', $index));
+            }
+
+            $term = term_exists($brandId, self::BRAND_TAXONOMY);
+            if ($term === 0 || $term === null) {
+                throw new UserError(sprintf('Thương hiệu với Term ID %d không tồn tại trong %s.', $brandId, self::BRAND_TAXONOMY));
+            }
+
+            $cleanIds[$brandId] = $brandId;
+        }
+
+        return array_values($cleanIds);
+    }
+
+    /**
+     * @param array<int, int> $brandIds
+     */
+    private function persistBrandTerms(int $postId, array $brandIds): void
+    {
+        $result = wp_set_object_terms($postId, $brandIds, self::BRAND_TAXONOMY, false);
+        if ($result instanceof WP_Error) {
+            error_log(sprintf(
+                '[Fitgear Custom Plugin] Lỗi khi gán product_brand cho product ID %d: %s',
+                $postId,
+                $result->get_error_message()
+            ));
+            throw new UserError(sprintf('Không thể gán thương hiệu cho sản phẩm: %s', $result->get_error_message()));
+        }
+
+        clean_object_term_cache($postId, 'product');
     }
 
     /**
