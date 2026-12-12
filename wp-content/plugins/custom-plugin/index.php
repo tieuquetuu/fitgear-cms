@@ -28,7 +28,8 @@ spl_autoload_register(static function (string $class): void {
         return;
     }
 
-    $relative_class = substr($class, strlen($prefix));$file           = $base_dir . str_replace('\\', '/', $relative_class) . '.php';
+    $relative_class = substr($class, strlen($prefix));
+    $file = $base_dir . str_replace('\\', '/', $relative_class) . '.php';
 
     if (is_file($file)) {
         require_once $file;

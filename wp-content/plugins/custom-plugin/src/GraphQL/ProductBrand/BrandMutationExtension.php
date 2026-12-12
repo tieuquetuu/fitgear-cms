@@ -11,6 +11,8 @@ use GraphQL\Error\UserError;
 final class BrandMutationExtension
 {
     private const string TAXONOMY = 'product_brand';
+    private const string THUMBNAIL_META_KEY = 'thumbnail_id';
+    private const string SOURCE_URL_META_KEY = '_fitgear_source_url';
     private const string GROUP_INFO_KEY = 'field_6b0b8adf91484';
     private const string GROUP_GOOGLE_KEY = 'field_6b0b8b2b91486';
 
@@ -54,8 +56,9 @@ final class BrandMutationExtension
 
     public function register(): void
     {
-        add_action('graphql_register_types', $this->registerMutationInputs(...));
-        add_action('graphql_term_object_mutation_update_additional_data', $this->saveBrandAcfMeta(...), 10, 6);
+        add_action('graphql_register_types', $this->registerMutationInputs(...), 99);
+        add_filter('graphql_ProductBrand_fields', $this->registerProductBrandImageField(...), 10, 1);
+        add_action('graphql_term_object_mutation_update_additional_data', $this->saveBrandAdditionalData(...), 10, 6);
         add_filter('graphql_resolve_field', $this->resolveBrandAcfSubfields(...), 10, 9);
     }
 
@@ -64,6 +67,32 @@ final class BrandMutationExtension
         if (!function_exists('register_graphql_input_type') || !function_exists('register_graphql_fields')) {
             return;
         }
+
+        register_graphql_input_type('ProductBrandImageInput', [
+            'description' => 'Dữ liệu hình ảnh đại diện cho thương hiệu sản phẩm (product_brand)',
+            'fields'      => [
+                'id'        => [
+                    'type'        => 'Int',
+                    'description' => 'ID của tệp đính kèm (Media Attachment) có sẵn trong WordPress',
+                ],
+                'src'       => [
+                    'type'        => 'String',
+                    'description' => 'URL ảnh nguồn để tải về Media Library và gắn làm ảnh thương hiệu',
+                ],
+                'sourceUrl' => [
+                    'type'        => 'String',
+                    'description' => 'URL ảnh nguồn (bí danh tương thích với src)',
+                ],
+                'altText'   => [
+                    'type'        => 'String',
+                    'description' => 'Văn bản thay thế (alt text) cho hình ảnh',
+                ],
+                'title'     => [
+                    'type'        => 'String',
+                    'description' => 'Tiêu đề của hình ảnh trong Media Library',
+                ],
+            ],
+        ]);
 
         register_graphql_input_type('FitgearLegacyProductBrandMetaInfoInput', [
             'description' => 'Dữ liệu nhóm thông tin thương hiệu legacy (fg_info)',
@@ -98,6 +127,10 @@ final class BrandMutationExtension
 
         foreach (['CreateProductBrandInput', 'UpdateProductBrandInput'] as $inputType) {
             register_graphql_fields($inputType, [
+                'image' => [
+                    'type'        => 'ProductBrandImageInput',
+                    'description' => 'Ảnh đại diện thương hiệu sản phẩm (lưu vào term meta thumbnail_id)',
+                ],
                 'fitgearLegacyProductBrandMeta' => [
                     'type'        => 'FitgearLegacyProductBrandMetaInput',
                     'description' => 'Dữ liệu ACF meta của thương hiệu sản phẩm',
@@ -107,10 +140,41 @@ final class BrandMutationExtension
     }
 
     /**
+     * @param array<string, mixed> $fields
+     * @return array<string, mixed>
+     */
+    public function registerProductBrandImageField(array $fields): array
+    {
+        if (isset($fields['image'])) {
+            return $fields;
+        }
+
+        $fields['image'] = [
+            'type'        => 'MediaItem',
+            'description' => 'Ảnh đại diện thương hiệu sản phẩm',
+            'resolve'     => static function (mixed $term, array $args, mixed $context): mixed {
+                $termId = is_object($term) && isset($term->term_id) ? (int) $term->term_id : 0;
+                if ($termId <= 0) {
+                    return null;
+                }
+
+                $thumbnailId = (int) get_term_meta($termId, self::THUMBNAIL_META_KEY, true);
+                if ($thumbnailId <= 0) {
+                    return null;
+                }
+
+                return $context->get_loader('post')->load_deferred($thumbnailId);
+            },
+        ];
+
+        return $fields;
+    }
+
+    /**
      * @param array<string, mixed> $input
      * @throws UserError
      */
-    public function saveBrandAcfMeta(
+    public function saveBrandAdditionalData(
         int $termId,
         array $input,
         mixed $taxonomy,
@@ -123,32 +187,37 @@ final class BrandMutationExtension
             return;
         }
 
-        if (!isset($input['fitgearLegacyProductBrandMeta']) || !is_array($input['fitgearLegacyProductBrandMeta'])) {
-            return;
-        }
-
-        if (!function_exists('update_field')) {
-            throw new UserError('Plugin Advanced Custom Fields (ACF) chưa được kích hoạt trên hệ thống.');
-        }
-
-        $metaInput =$input['fitgearLegacyProductBrandMeta'];
-        $termAcfId = 'term_' .$termId;
-
         try {
-            if (isset($metaInput['info']) && is_array($metaInput['info'])) {
-                $this->persistInfoFields($termId, $termAcfId,$metaInput['info']);
+            if (array_key_exists('image', $input) && is_array($input['image'])) {
+                $brandName = isset($input['name']) && is_scalar($input['name'])
+                    ? trim((string) $input['name'])
+                    : '';
+                $this->persistBrandImage($termId, $input['image'], $brandName);
             }
 
-            if (isset($metaInput['google']) && is_array($metaInput['google'])) {
-                $this->persistGoogleFields($termId, $termAcfId,$metaInput['google']);
+            if (isset($input['fitgearLegacyProductBrandMeta']) && is_array($input['fitgearLegacyProductBrandMeta'])) {
+                if (!function_exists('update_field')) {
+                    throw new UserError('Plugin Advanced Custom Fields (ACF) chưa được kích hoạt trên hệ thống.');
+                }
+
+                $metaInput = $input['fitgearLegacyProductBrandMeta'];
+                $termAcfId = 'term_' . $termId;
+
+                if (isset($metaInput['info']) && is_array($metaInput['info'])) {
+                    $this->persistInfoFields($termId, $termAcfId, $metaInput['info']);
+                }
+
+                if (isset($metaInput['google']) && is_array($metaInput['google'])) {
+                    $this->persistGoogleFields($termId, $termAcfId, $metaInput['google']);
+                }
             }
         } catch (UserError $e) {
             throw $e;
         } catch (\Throwable $e) {
             error_log(
-                sprintf('[Fitgear Custom Plugin] Lỗi lưu ACF product_brand (term_id=%d): %s', $termId,$e->getMessage())
+                sprintf('[Fitgear Custom Plugin] Lỗi lưu dữ liệu product_brand (term_id=%d): %s', $termId, $e->getMessage())
             );
-            throw new UserError('Không thể lưu dữ liệu fitgearLegacyProductBrandMeta vào hệ thống.');
+            throw new UserError('Không thể lưu dữ liệu thương hiệu sản phẩm vào hệ thống.');
         }
     }
 
@@ -164,22 +233,154 @@ final class BrandMutationExtension
         mixed $fieldResolver
     ): mixed {
         return TermGraphqlHelper::resolveMetaSubfield(
-            $result,$source,
-            $typeName,$fieldKey,
+            $result,
+            $source,
+            $typeName,
+            $fieldKey,
             self::FALLBACK_FIELD_MAP
         );
+    }
+
+    /**
+     * @param array<string, mixed> $imageInput
+     * @throws UserError
+     */
+    private function persistBrandImage(int $termId, array $imageInput, string $defaultTitle = ''): void
+    {
+        $altText = array_key_exists('altText', $imageInput)
+            ? InputSanitizer::sanitizeText($imageInput['altText'], 'image.altText')
+            : '';
+
+        $title = array_key_exists('title', $imageInput)
+            ? InputSanitizer::sanitizeText($imageInput['title'], 'image.title')
+            : '';
+
+        if (array_key_exists('id', $imageInput) && $imageInput['id'] !== null) {
+            $attachmentId = (int) $imageInput['id'];
+            if ($attachmentId <= 0) {
+                delete_term_meta($termId, self::THUMBNAIL_META_KEY);
+                return;
+            }
+
+            if (get_post_type($attachmentId) !== 'attachment') {
+                throw new UserError(
+                    sprintf('Attachment ID %d không tồn tại hoặc không phải tệp đính kèm hợp lệ.', $attachmentId)
+                );
+            }
+
+            $this->applyAttachmentMetadata($attachmentId, $title, $altText);
+            update_term_meta($termId, self::THUMBNAIL_META_KEY, $attachmentId);
+            return;
+        }
+
+        $rawUrl = null;
+        $fieldPath = 'image.src';
+
+        if (array_key_exists('src', $imageInput)) {
+            $rawUrl = $imageInput['src'];
+            $fieldPath = 'image.src';
+        } elseif (array_key_exists('sourceUrl', $imageInput)) {
+            $rawUrl = $imageInput['sourceUrl'];
+            $fieldPath = 'image.sourceUrl';
+        }
+
+        if ($rawUrl === null) {
+            return;
+        }
+
+        $cleanUrl = InputSanitizer::sanitizeUrl($rawUrl, $fieldPath);
+        if ($cleanUrl === '') {
+            delete_term_meta($termId, self::THUMBNAIL_META_KEY);
+            return;
+        }
+
+        $effectiveTitle = $title !== '' ? $title : $defaultTitle;
+        $attachmentId = $this->resolveOrSideloadAttachment($cleanUrl, $effectiveTitle);
+        $this->applyAttachmentMetadata($attachmentId, '', $altText);
+        update_term_meta($termId, self::THUMBNAIL_META_KEY, $attachmentId);
+    }
+
+    /**
+     * @throws UserError
+     */
+    private function resolveOrSideloadAttachment(string $imageUrl, string $title = ''): int
+    {
+        $existingLocalId = attachment_url_to_postid($imageUrl);
+        if ($existingLocalId > 0) {
+            $this->applyAttachmentMetadata($existingLocalId, $title, '');
+            return $existingLocalId;
+        }
+
+        $cachedIds = get_posts([
+            'post_type'              => 'attachment',
+            'post_status'            => 'inherit',
+            'meta_key'               => self::SOURCE_URL_META_KEY,
+            'meta_value'             => $imageUrl,
+            'posts_per_page'         => 1,
+            'fields'                 => 'ids',
+            'no_found_rows'          => true,
+            'update_post_term_cache' => false,
+        ]);
+
+        if (!empty($cachedIds)) {
+            $cachedId = (int) $cachedIds[0];
+            $this->applyAttachmentMetadata($cachedId, $title, '');
+            return $cachedId;
+        }
+
+        if (!function_exists('media_sideload_image')) {
+            $wpRoot = \defined('ABSPATH')
+                ? rtrim((string) \constant('ABSPATH'), '/\\') . '/'
+                : dirname(__DIR__, 6) . '/';
+
+            require_once $wpRoot . 'wp-admin/includes/media.php';
+            require_once $wpRoot . 'wp-admin/includes/file.php';
+            require_once $wpRoot . 'wp-admin/includes/image.php';
+        }
+
+        $sideloaded = media_sideload_image($imageUrl, 0, $title !== '' ? $title : null, 'id');
+        if (is_wp_error($sideloaded)) {
+            throw new UserError(
+                sprintf('Không thể tải ảnh thương hiệu từ URL "%s": %s', $imageUrl, $sideloaded->get_error_message())
+            );
+        }
+
+        $attachmentId = (int) $sideloaded;
+        if ($attachmentId <= 0) {
+            throw new UserError(
+                sprintf('Tải ảnh thương hiệu từ URL "%s" không trả về Attachment ID hợp lệ.', $imageUrl)
+            );
+        }
+
+        update_post_meta($attachmentId, self::SOURCE_URL_META_KEY, $imageUrl);
+
+        return $attachmentId;
+    }
+
+    private function applyAttachmentMetadata(int $attachmentId, string $title, string $altText): void
+    {
+        if ($title !== '') {
+            wp_update_post([
+                'ID'         => $attachmentId,
+                'post_title' => $title,
+            ]);
+        }
+
+        if ($altText !== '') {
+            update_post_meta($attachmentId, '_wp_attachment_image_alt', $altText);
+        }
     }
 
     /**
      * @param array<string, mixed> $infoInput
      * @throws UserError
      */
-    private function persistInfoFields(int $termId, string $termAcfId, array$infoInput): void
+    private function persistInfoFields(int $termId, string $termAcfId, array $infoInput): void
     {
         $toSave = [];
 
-        foreach (['name' => 'name', 'id' => 'id', 'key' => 'key', 'parent' => 'parent'] as $gqlKey =>$acfName) {
-            if (array_key_exists($gqlKey,$infoInput)) {
+        foreach (['name' => 'name', 'id' => 'id', 'key' => 'key', 'parent' => 'parent'] as $gqlKey => $acfName) {
+            if (array_key_exists($gqlKey, $infoInput)) {
                 $toSave[$acfName] = InputSanitizer::sanitizeText(
                     $infoInput[$gqlKey],
                     'fitgearLegacyProductBrandMeta.info.' . $gqlKey
@@ -188,25 +389,29 @@ final class BrandMutationExtension
         }
 
         if (array_key_exists('published', $infoInput)) {
-            $toSave['published'] = InputSanitizer::sanitizeBinaryRadio($infoInput['published'],
+            $toSave['published'] = InputSanitizer::sanitizeBinaryRadio(
+                $infoInput['published'],
                 'fitgearLegacyProductBrandMeta.info.published'
             );
         }
 
         if (array_key_exists('isSale', $infoInput)) {
-            $toSave['is_sale'] = InputSanitizer::sanitizeBinaryRadio($infoInput['isSale'],
+            $toSave['is_sale'] = InputSanitizer::sanitizeBinaryRadio(
+                $infoInput['isSale'],
                 'fitgearLegacyProductBrandMeta.info.isSale'
             );
         }
 
         if (array_key_exists('image', $infoInput)) {
-            $toSave['image'] = InputSanitizer::sanitizeUrl($infoInput['image'],
+            $toSave['image'] = InputSanitizer::sanitizeUrl(
+                $infoInput['image'],
                 'fitgearLegacyProductBrandMeta.info.image'
             );
         }
 
         if (array_key_exists('link', $infoInput)) {
-            $toSave['link'] = InputSanitizer::sanitizeUrl($infoInput['link'],
+            $toSave['link'] = InputSanitizer::sanitizeUrl(
+                $infoInput['link'],
                 'fitgearLegacyProductBrandMeta.info.link'
             );
         }
@@ -214,11 +419,11 @@ final class BrandMutationExtension
         update_term_meta($termId, 'fg_info', '');
         update_term_meta($termId, '_fg_info', self::GROUP_INFO_KEY);
 
-        foreach ($toSave as $acfName =>$cleanValue) {
+        foreach ($toSave as $acfName => $cleanValue) {
             $subKey = self::INFO_SUB_KEYS[$acfName];
-            update_field($subKey, $cleanValue,$termAcfId);
-            update_term_meta($termId, 'fg_info_' . $acfName,$cleanValue);
-            update_term_meta($termId, '_fg_info_' . $acfName,$subKey);
+            update_field($subKey, $cleanValue, $termAcfId);
+            update_term_meta($termId, 'fg_info_' . $acfName, $cleanValue);
+            update_term_meta($termId, '_fg_info_' . $acfName, $subKey);
         }
     }
 
